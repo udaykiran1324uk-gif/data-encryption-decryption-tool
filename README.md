@@ -78,7 +78,7 @@ This project is intended for educational and learning purposes. While it uses mo
 
 
 ## TO RUN THE PROJECT 
-clone []
+clone [https://github.com/udaykiran1324uk-gif/data-encryption-decryption-tool.git]
 
 Open index.html in your browser
 

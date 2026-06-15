@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Encryption & Decryption Tool</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="bg3d" aria-hidden="true"></canvas>
+
+  <main>
+    <header>
+      <h1>Data Encryption & Decryption Tool</h1>
+      <p>Encrypt and decrypt text or files using AES-GCM or RSA-OAEP. Output includes an algorithm tag.</p>
+    </header>
+
+
+
+
+
+    <section class="panel">
+      <h2>Key Management</h2>
+      <div class="grid">
+        <div>
+          <label for="algorithm">Algorithm</label>
+          <select id="algorithm">
+            <option value="aes">AES-GCM</option>
+            <option value="rsa">RSA-OAEP</option>
+          </select>
+        </div>
+        <div>
+          <button id="generateKey">Generate Key</button>
+        </div>
+      </div>
+      <div class="status" id="keyStatus">No key generated.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Encrypt / Decrypt Text</h2>
+      <label for="inputText">Input message</label>
+      <textarea id="inputText" rows="5" placeholder="Enter a message to encrypt or decrypt"></textarea>
+
+      <div class="grid">
+        <button id="encryptText">Encrypt text</button>
+        <button id="decryptText">Decrypt text</button>
+      </div>
+
+      <label for="outputText">Result</label>
+      <textarea id="outputText" rows="5" readonly placeholder="Output appears here"></textarea>
+    </section>
+
+    <section class="panel">
+      <h2>Encrypt / Decrypt File</h2>
+      <input type="file" id="fileInput" />
+      <div class="grid">
+        <button id="encryptFile">Encrypt file</button>
+        <button id="decryptFile">Decrypt file</button>
+      </div>
+      <div class="note">Encrypted files are downloaded automatically when ready.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Comparison & Metrics</h2>
+      <div class="metric-row">
+        <span>Algorithm:</span> <strong id="selectedAlgo">AES-GCM</strong>
+      </div>
+      <div class="metric-row">
+        <span>Last operation:</span> <strong id="lastOperation">None</strong>
+      </div>
+      <div class="metric-row">
+        <span>Elapsed time:</span> <strong id="elapsedTime">0 ms</strong>
+      </div>
+      <div class="metric-row">
+        <span>Security notes:</span>
+      </div>
+      <ul id="securityNotes">
+        <li>AES is fast and well-suited for bulk data encryption.</li>
+        <li>RSA is ideal for encrypting short secrets and key exchange.</li>
+      </ul>
+    </section>
+  </main>
+  <script src="script.js"></script>
+  <script>
+    // 3D-ish background: lightweight canvas particle field (no external libs).
+    (function () {
+      const canvas = document.getElementById('bg3d');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let w = 0, h = 0;
+      const DPR = Math.min(2, window.devicePixelRatio || 1);
+
+      const rand = (a, b) => a + Math.random() * (b - a);
+
+      let particles = [];
+      let t = 0;
+      let mouse = { x: 0, y: 0 };
+
+      function resize() {
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.floor(w * DPR);
+        canvas.height = Math.floor(h * DPR);
+        canvas.style.width = w + 'px';
+        canvas.style.height = h + 'px';
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+        const count = Math.floor((w * h) / 18000); // adaptive
+        const N = Math.min(140, Math.max(60, count));
+        particles = new Array(N).fill(0).map(() => ({
+          x: rand(-1, 1),
+          y: rand(-1, 1),
+          z: rand(-1, 1),
+          r: rand(0.4, 1.6),
+        }));
+      }
+
+      function project(px, py, pz) {
+        // Simple perspective projection.
+        const fov = 2.6;
+        const z = pz + 2.2; // keep positive
+        const scale = fov / z;
+        return { x: px * scale, y: py * scale, scale };
+      }
+
+      window.addEventListener('mousemove', (e) => {
+        mouse.x = (e.clientX / w) * 2 - 1;
+        mouse.y = (e.clientY / h) * 2 - 1;
+      }, { passive: true });
+
+      function frame() {
+        t += 0.010;
+        ctx.clearRect(0, 0, w, h);
+
+        // Background gradient
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, 'rgba(79,120,255,0.10)');
+        g.addColorStop(1, 'rgba(108,89,255,0.06)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+
+        const rotY = t * 0.9 + mouse.x * 0.25;
+        const rotX = t * 0.5 + mouse.y * 0.25;
+        const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+        const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+        // Draw particles (far to near)
+        const sorted = particles.slice().sort((a, b) => a.z - b.z);
+        for (const p of sorted) {
+          // rotate around Y
+          let x = p.x;
+          let z = p.z;
+          const x1 = x * cosY - z * sinY;
+          const z1 = x * sinY + z * cosY;
+
+          // rotate around X
+          let y = p.y;
+          const y1 = y * cosX - z1 * sinX;
+          const z2 = y * sinX + z1 * cosX;
+
+          const pr = project(x1, y1, z2);
+          const sx = w * 0.5 + pr.x * (w * 0.33);
+          const sy = h * 0.5 + pr.y * (h * 0.33);
+          const alpha = Math.min(1, Math.max(0, (pr.scale - 0.2) * 1.2));
+
+          ctx.beginPath();
+          ctx.fillStyle = `rgba(150,170,255,${0.12 + alpha * 0.45})`;
+          ctx.arc(sx, sy, p.r * (0.7 + pr.scale), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Connect nearby particles
+        for (let i = 0; i < sorted.length; i++) {
+          for (let j = i + 1; j < i + 12 && j < sorted.length; j++) {
+            const a = sorted[i];
+            const b = sorted[j];
+            const dx = a.x - b.x;
+            const dy = a.y - b.y;
+            const dist2 = dx * dx + dy * dy;
+            if (dist2 < 0.08) {
+              // cheap: line in screen-space using same approximate projection
+              const pa = project(a.x * cosY - a.z * sinY, a.y * cosX - (a.x * sinY + a.z * cosY) * sinX, a.y * sinX + (a.x * sinY + a.z * cosY) * cosX);
+              const pb = project(b.x * cosY - b.z * sinY, b.y * cosX - (b.x * sinY + b.z * cosY) * sinX, b.y * sinX + (b.x * sinY + b.z * cosY) * cosX);
+              const ax = w * 0.5 + pa.x * (w * 0.33);
+              const ay = h * 0.5 + pa.y * (h * 0.33);
+              const bx = w * 0.5 + pb.x * (w * 0.33);
+              const by = h * 0.5 + pb.y * (h * 0.33);
+
+              ctx.strokeStyle = `rgba(110,140,255,${0.05 + (1 - dist2 / 0.08) * 0.22})`;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(ax, ay);
+              ctx.lineTo(bx, by);
+              ctx.stroke();
+            }
+          }
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
+
